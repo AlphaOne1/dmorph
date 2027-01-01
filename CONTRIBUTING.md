@@ -48,6 +48,12 @@ You can run the test suite from the base folder using the following command:
 go test -race ./...
 ```
 
+The tools used during development (gotestsum for test reports) are pinned via
+`tool` directives in the separate module `tools/`, so that Dependabot updates
+them while users of *dmorph* do not inherit their dependencies. Run them with
+`go tool -modfile=tools/go.mod <tool>`, e.g.
+`go tool -modfile=tools/go.mod gotestsum -- -race ./...`.
+
 
 ### Implement your fix or feature
 

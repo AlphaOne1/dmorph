@@ -22,7 +22,7 @@ jobs:
             security-events: write
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
@@ -39,29 +39,39 @@ jobs:
                 severity: 'CRITICAL,HIGH'
 
           - name: Upload Trivy scan results to GitHub Security tab
-            uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+            uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
             with:
                 sarif_file: 'trivy-results.sarif'
 
     VulnerabilityCheck:
-        strategy:
-            matrix:
-                go-version:
-                  - "stable"
         runs-on: ubuntu-latest
         permissions:
             contents: read
             security-events: write
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
+
+          - name: Checkout
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+                fetch-depth: 1
+
+          # The vulnerability database is always fetched fresh. The Go version only
+          # determines which standard library is checked: minor version from go.mod
+          # with the latest patch release.
+          - name: Determine Go Version
+            id: gover
+            uses: ./.github/actions/go-version
 
           - name: Vulnerability Check
             uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
             with:
-                go-version-input: ${{matrix.go-version}}
+                repo-checkout: false
+                go-version-input: ${{ steps.gover.outputs.version }}
+                check-latest: true
                 output-format: sarif
                 output-file: govulncheck-results.sarif
 
@@ -79,6 +89,6 @@ jobs:
 
           - name: Upload govulncheck results to Security tab
             if: ${{ steps.printSarif.outputs.hasResults == 'true' }}
-            uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+            uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
             with:
                 sarif_file: govulncheck-results.sarif

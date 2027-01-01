@@ -7,7 +7,7 @@ on:
     release:
         types:
           - prereleased
-          - published
+          - released
 
 permissions: read-all
 
@@ -22,7 +22,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
@@ -32,6 +32,18 @@ jobs:
                 fetch-depth: 0
                 ref: ${{ github.event.release.tag_name }}
 
+          - name: Determine Go Version
+            id: gover
+            uses: ./.github/actions/go-version
+
+          - name: Install Go
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+            with:
+                go-version: ${{ steps.gover.outputs.version }}
+                # no caches for release builds, they could be poisoned by other workflow runs
+                check-latest: true
+                cache: false
+
           - name: Set Project Name
             shell: bash
             run: |
@@ -39,12 +51,33 @@ jobs:
                 echo "PROJECT_NAME=$PROJECT_NAME" >> $GITHUB_ENV
 
           - name: Generate SBOM with Syft
-            uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
+            uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
             with:
                 path: .
                 output-file: ${{ env.PROJECT_NAME }}-sbom.spdx.json
                 upload-artifact: false
                 upload-release-assets: false
+
+          - name: Generate VEX document
+            uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+            with:
+                repo-checkout: false
+                go-version-input: ${{ steps.gover.outputs.version }}
+                check-latest: true
+                # no caches for release builds, they could be poisoned by other workflow runs
+                cache: false
+                output-format: openvex
+                output-file: ${{ env.PROJECT_NAME }}-vex.openvex.json
+
+          - name: Set VEX author
+            shell: bash
+            run: |
+                set -euo pipefail
+
+                # govulncheck offers no option to set the author of the VEX document
+                VEX_FILE="${PROJECT_NAME}-vex.openvex.json"
+                jq --arg author "The ${PROJECT_NAME} contributors" '.author = $author' "$VEX_FILE" > "$VEX_FILE.tmp"
+                mv -- "$VEX_FILE.tmp" "$VEX_FILE"
 
           - name: Generate source archive
             shell: bash
@@ -56,8 +89,8 @@ jobs:
                 TAG=`echo "$TAG_NAME" | sed 's/\//-/g'`
                 git archive \
                     --format=tar.gz \
-                    --prefix="${{ env.PROJECT_NAME }}-src-${TAG}/" \
-                    --output="${{ env.PROJECT_NAME }}-src-${TAG}.tar.gz" \
+                    --prefix="${PROJECT_NAME}-src-${TAG}/" \
+                    --output="${PROJECT_NAME}-src-${TAG}.tar.gz" \
                     "$TAG_NAME"
 
           - name: Upload Release (via GitHub CLI)
@@ -67,11 +100,11 @@ jobs:
             shell: bash
             run: |
                 set -euo pipefail
-                
-                PROJECT_NAME=`go list -m | sed -r 's/(.*\/)*(.+)/\2/'`
-                gh release upload "$TAG_NAME"    \
-                    ${PROJECT_NAME}-src-*.tar.gz \
-                    ${PROJECT_NAME}-sbom.spdx.json --clobber
+
+                gh release upload "$TAG_NAME"            \
+                    "${PROJECT_NAME}"-src-*.tar.gz       \
+                    "${PROJECT_NAME}-sbom.spdx.json"     \
+                    "${PROJECT_NAME}-vex.openvex.json" --clobber
 
     ChecksumReleaseAssets:
         needs: Build
@@ -81,7 +114,7 @@ jobs:
             hashBase64File: ${{ steps.hashes.outputs.handle }}
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
@@ -101,6 +134,8 @@ jobs:
                 cd release-assets
                 # gets all assets of the release
                 gh release download "$TAG_NAME" --clobber
+                # provenance of a previous run of this release (e.g. re-run) must not become a subject itself
+                rm -f -- *.intoto.jsonl
                 echo "Downloaded assets:"
                 ls -lah
 
@@ -109,18 +144,19 @@ jobs:
             run: |
                 set -euo pipefail
 
-                # Robustly hash all regular files in this directory, then base64 and write via tee.
+                # Robustly hash all regular files in this directory, then base64 and write;
+                # the result is written outside of this directory, so it does not hash itself
                 LC_ALL=C find . -maxdepth 1 -type f -printf '%P\0' \
                   | sort -z \
                   | xargs -0 sha256sum -- \
                   | base64 -w0 \
-                  > check.sha256
+                  > ../check.sha256
 
           - name: Upload Checksums
             id: hashes
             uses: slsa-framework/slsa-github-generator/actions/generator/generic/create-base64-subjects-from-file@f7dd8c54c2067bafc12ca7a55595d5ee9b75204a # 2.1.0
             with:
-                path: release-assets/check.sha256
+                path: check.sha256
 
     AssetProvenance:
         permissions:
@@ -130,7 +166,6 @@ jobs:
         needs: ChecksumReleaseAssets
         uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0 #must have semver!
         with:
-            base64-subjects-as-file: |
-                ${{ needs.ChecksumReleaseAssets.outputs.hashBase64File }}
+            base64-subjects-as-file: "${{ needs.ChecksumReleaseAssets.outputs.hashBase64File }}"
             upload-assets: true
             upload-tag-name: "${{ github.event.release.tag_name }}"
