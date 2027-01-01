@@ -39,8 +39,14 @@
     <a href="https://github.com/AlphaOne1/dmorph/actions/workflows/scorecard.yml"
        rel="external noopener noreferrer"
        target="_blank">
-        <img src="https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/AlphaOne1/0f47fabbef81ed7bcc00e34da9d5d78a/raw/961386082-badge.json"
-             alt="Go Report Card">
+        <img src="https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/AlphaOne1/0f47fabbef81ed7bcc00e34da9d5d78a/raw/goreca-961386082-classic-badge.json"
+             alt="Go Report (goreca, level classic)">
+    </a>
+    <a href="https://github.com/AlphaOne1/dmorph/actions/workflows/scorecard.yml"
+       rel="external noopener noreferrer"
+       target="_blank">
+        <img src="https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/AlphaOne1/0f47fabbef81ed7bcc00e34da9d5d78a/raw/goreca-961386082-high-badge.json"
+             alt="Go Report (goreca, level high)">
     </a>
     <a href="https://app.codecov.io/gh/AlphaOne1/dmorph"
        rel="external noopener noreferrer"

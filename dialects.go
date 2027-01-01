@@ -128,6 +128,9 @@ func (b NumberedParamsDialect) AppliedMigrations(
 		switch p {
 		case ParamNameMGroup:
 			params = append(params, groupName)
+		case ParamNameID:
+			// the migration ID is no parameter for getting the applied migrations
+			fallthrough
 		default:
 			return nil, fmt.Errorf("unexpected param name %v: %w", p, ErrParamNameInvalid)
 		}
