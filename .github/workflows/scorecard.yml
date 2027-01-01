@@ -36,7 +36,7 @@ jobs:
 
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
@@ -46,7 +46,7 @@ jobs:
                 persist-credentials: false
 
           - name: "Run analysis"
-            uses: ossf/scorecard-action@2d1146689b8cda280b9bc96326124645441f03bc # v2.4.4
+            uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
             with:
                 results_file: results.sarif
                 results_format: sarif
@@ -68,7 +68,7 @@ jobs:
           # Upload the results as artifacts (optional). Commenting out will disable uploads of run results in SARIF
           # format to the repository Actions tab.
           - name: "Upload artifact"
-            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
             with:
                 name: SARIF file
                 path: results.sarif
@@ -77,99 +77,43 @@ jobs:
           # Upload the results to GitHub's code scanning dashboard (optional).
           # Commenting out will disable upload of results to your repo's Code Scanning dashboard
           - name: "Upload to code-scanning"
-            uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+            uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
             with:
                 sarif_file: results.sarif
 
+    # Go Report Card grade with goreca (https://github.com/AlphaOne1/goreca), level
+    # classic: the checks, weights and grade thresholds of the former Go Report Card;
+    # level high: golangci-lint with nearly all linters and strict settings.
+    # The badge is published to the gist shared with the other projects of the
+    # maintainer; the repository ID in the file prefix survives renames.
     GoReportCard:
         runs-on: ubuntu-latest
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
           - name: Checkout Repository
             uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-          - name: Install Go
-            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
             with:
-                go-version: stable
+                persist-credentials: false
 
-          - name: Install gometalinter
-            run: |
-                go install github.com/alecthomas/gometalinter@latest
-                gometalinter --install
+          - name: Grade with goreca (classic)
+            uses: AlphaOne1/goreca@e9fc1716bc39aca92d63a2d860f4b355f4f12ab4 # v0.1.4
+            with:
+                level: classic
+                gist-id: 0f47fabbef81ed7bcc00e34da9d5d78a
+                gist-token: ${{ secrets.GIST_SECRET_TOKEN }}
+                file-prefix: goreca-${{ github.repository_id }}-classic
 
-          - name: Install goreportcard-cli
-            run: go install github.com/gojp/goreportcard/cmd/goreportcard-cli@latest
-
-          - name: Run Analysis and Extract Grade
-            id: analysis
-            run: |
-                # Run the CLI tool and ignore exit codes to prevent workflow failure on lower grades
-                OUTPUT=`goreportcard-cli -v | tee /dev/stdout || true`
-                
-                # Extract the grade (e.g., A+, A, B, etc.)
-                GRADE=`echo "$OUTPUT" | grep -oE 'Grade:\s*[A-F]\+?' | sed -E 's/Grade:\s*//' || echo "Unknown"`
-                
-                if [ -z "$GRADE" ]; then
-                  GRADE="A+"
-                fi
-                
-                # Determine badge color based on the grade
-                COLOR="brightgreen"
-                case "$GRADE" in
-                  A*) COLOR="brightgreen" ;;
-                  B*) COLOR="green"       ;;
-                  C*) COLOR="yellow"      ;;
-                  D*) COLOR="orange"      ;;
-                  *)  COLOR="red"         ;;
-                esac
-                
-                echo "Detected Grade: $GRADE (Color: $COLOR)"
-                
-                # Save outputs for subsequent steps
-                echo "grade=$GRADE" >> $GITHUB_OUTPUT
-                echo "color=$COLOR" >> $GITHUB_OUTPUT
-
-          - name: Generate JSON Payload
-            id: json_gen
-            run: |
-                # Read values from the previous analysis step
-                GRADE="${{ steps.analysis.outputs.grade }}"
-                COLOR="${{ steps.analysis.outputs.color }}"
-                
-                # Create the JSON structure and store it as a multi-line output
-                JSON_DATA=`cat << EOF
-                {
-                    "schemaVersion": 1,
-                    "label":         "Go Report",
-                    "message":       "$GRADE",
-                    "color":         "$COLOR"
-                }
-                EOF
-                `
-                
-                # Pass the JSON payload to the step output
-                echo "json_payload<<EOF" >> $GITHUB_OUTPUT
-                echo "$JSON_DATA"        >> $GITHUB_OUTPUT
-                echo "EOF"               >> $GITHUB_OUTPUT
-
-          - name: Update Gist
-            env:
-                GH_TOKEN: ${{ secrets.GIST_SECRET_TOKEN }}
-                GIST_ID: "0f47fabbef81ed7bcc00e34da9d5d78a"
-                BADGE_FILE: ${{ github.repository_id }}-badge.json
-            run: |
-                # Retrieve the JSON content from the previous step output and write it to a local file
-                cat << 'EOF' > ${BADGE_FILE}
-                ${{ steps.json_gen.outputs.json_payload }}
-                EOF
-                
-                echo "--- Prepared badge ${BADGE_FILE} ---"
-                cat ${BADGE_FILE}
-                
-                # Update the Gist using the GitHub CLI
-                gh gist edit "$GIST_ID" --add ${BADGE_FILE}
+          - name: Grade with goreca (high)
+            uses: AlphaOne1/goreca@e9fc1716bc39aca92d63a2d860f4b355f4f12ab4 # v0.1.4
+            with:
+                level: high
+                # Go and golangci-lint were set up by the previous step
+                setup-go: false
+                golangci-lint-version: ''
+                gist-id: 0f47fabbef81ed7bcc00e34da9d5d78a
+                gist-token: ${{ secrets.GIST_SECRET_TOKEN }}
+                file-prefix: goreca-${{ github.repository_id }}-high

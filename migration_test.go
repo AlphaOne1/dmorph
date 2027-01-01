@@ -590,27 +590,42 @@ func TestMigrationApplyUnableCommit(t *testing.T) {
 }
 
 // TestMigrationNumberedParamsApplyInvalidParamName verifies that applying migrations with an invalid parameter name
-// fails. It uses a custom SQLite dialect with numbered parameters and expects an ErrParamNameInvalid error.
+// fails. It uses a custom SQLite dialect with numbered parameters and expects an ErrParamNameInvalid error, for an
+// unknown parameter name as well as for the migration ID, that is no parameter for getting the applied migrations.
 func TestMigrationNumberedParamsApplyInvalidParamName(t *testing.T) {
 	t.Parallel()
 
-	db := openTempSQLite(t)
+	tests := []struct {
+		name  string
+		param dmorph.ParamName
+	}{
+		{name: "unknown", param: "no"},
+		{name: "migration id", param: dmorph.ParamNameID},
+	}
 
-	migrationsDir, migrationsDirErr := fs.Sub(testMigrationsDir, "testData")
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	require.NoError(t, migrationsDirErr, "migrations directory could not be opened")
+			db := openTempSQLite(t)
 
-	dialect := dmorph.DialectSQLiteNumbered()
-	dialect.AppliedMigrationsParamsOrder = []dmorph.ParamName{"no"}
+			migrationsDir, migrationsDirErr := fs.Sub(testMigrationsDir, "testData")
 
-	runErr := dmorph.Run(t.Context(),
-		db,
-		dmorph.WithDialect(dialect),
-		dmorph.WithGroupName(dmorph.MigrationGroupName),
-		dmorph.WithMigrationKeyProperties(dmorph.MigrationKeyAlphabetical()),
-		dmorph.WithMigrationsFromFS(migrationsDir))
+			require.NoError(t, migrationsDirErr, "migrations directory could not be opened")
 
-	assert.ErrorIs(t, runErr, dmorph.ErrParamNameInvalid, "error expected")
+			dialect := dmorph.DialectSQLiteNumbered()
+			dialect.AppliedMigrationsParamsOrder = []dmorph.ParamName{test.param}
+
+			runErr := dmorph.Run(t.Context(),
+				db,
+				dmorph.WithDialect(dialect),
+				dmorph.WithGroupName(dmorph.MigrationGroupName),
+				dmorph.WithMigrationKeyProperties(dmorph.MigrationKeyAlphabetical()),
+				dmorph.WithMigrationsFromFS(migrationsDir))
+
+			assert.ErrorIs(t, runErr, dmorph.ErrParamNameInvalid, "error expected")
+		})
+	}
 }
 
 // TestMigrationNumberedParamsRegisterInvalidParamName verifies that registering migrations with an invalid parameter

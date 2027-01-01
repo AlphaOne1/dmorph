@@ -27,7 +27,7 @@ jobs:
             pull-requests: read
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
@@ -69,12 +69,14 @@ jobs:
             if: github.event_name == 'pull_request'
             env:
                 GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                REPOSITORY: ${{ github.repository }}
+                PR_NUMBER: ${{ github.event.pull_request.number }}
             run: |
                 set -euo pipefail
                 
                 # Fetch all commits of the PR with pagination and extract SHAs
                 gh api -H "Accept: application/vnd.github+json" --paginate \
-                    repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits \
+                    "repos/${REPOSITORY}/pulls/${PR_NUMBER}/commits" \
                     | jq -r '.[].sha' > shas.txt
 
           - name: Check for Signed-off-by
@@ -133,19 +135,19 @@ jobs:
         runs-on: ubuntu-latest
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
-
-          - name: Install Go
-            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-            with:
-                go-version: ${{matrix.go-version}}
 
           - name: Checkout
             uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             with:
                 fetch-depth: 1
+
+          - name: Install Go
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+            with:
+                go-version: ${{matrix.go-version}}
 
           - name: FormatCheck
             run: if [ `go fmt ./... | wc -l` -gt 0 ] ; then echo "Found unformatted code" ; exit 1 ; else exit 0 ; fi
@@ -157,7 +159,7 @@ jobs:
             security-events: write
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
@@ -166,14 +168,19 @@ jobs:
             with:
                 fetch-depth: 1
 
+          - name: Install Go
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+            with:
+                go-version: stable
+
           - name: Run golangci-lint
-            uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+            uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
             with:
                 version: latest
                 args: --timeout=5m --output.sarif.path=golangci-lint-results.sarif --output.text.path=stdout
 
           - name: Upload golangci-lint results to GitHub Security tab
-            uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+            uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
             with:
                 sarif_file: golangci-lint-results.sarif
 
@@ -181,7 +188,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
 
@@ -201,19 +208,19 @@ jobs:
         runs-on: ubuntu-latest
         steps:
           - name: Harden Runner
-            uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+            uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
             with:
                 egress-policy: audit
-
-          - name: Install Go
-            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-            with:
-                go-version: ${{matrix.go-version}}
 
           - name: Checkout
             uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             with:
                 fetch-depth: 1
+
+          - name: Install Go
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+            with:
+                go-version: ${{matrix.go-version}}
 
           - name: StaticCheck
             uses: dominikh/staticcheck-action@9716614d4101e79b4340dd97b10e54d68234e431 # v1.4.1
